@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منصة قرار إعادة طلب التمور</title>
+<style>
+:root{--ink:#1c2340;--mut:#5b6385;--line:#d9dcea;--bg:#f4f5fa;--card:#fff;--a:#2b3a8c;--hot:#d6503b;--ok:#2a7f9e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.7}
+header{background:var(--a);color:#fff;padding:18px 24px}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:14px;opacity:.9}
+main{max-width:1080px;margin:0 auto;padding:18px;display:grid;grid-template-columns:340px 1fr;gap:18px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--a)}
+label{display:block;font-size:14px;margin-top:10px;font-weight:700}
+label small{font-weight:400;color:var(--mut)}
+input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+button{font:inherit;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;background:var(--a);color:#fff}
+button.alt{background:#e6e8f4;color:var(--ink)}
+.decision{border-right:6px solid var(--hot);padding:10px 14px;background:#fff6f4;border-radius:6px;margin-bottom:10px}
+.decision b{font-size:20px}
+.decision span{display:block;color:var(--mut);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+th{background:#eceefa}
+tr.hit td{background:#ffe9e4;font-weight:700}
+.why li{margin:6px 0}
+.tag{display:inline-block;font-size:12px;border-radius:10px;padding:0 8px;margin-inline-start:6px}
+.t-yes{background:#dff0f6;color:#15566c}.t-no{background:#f1f1f6;color:#555}.t-skip{background:#fff3d6;color:#7a5600}
+#xai{display:none}
+svg text{font-family:Tahoma,"Segoe UI",Arial,sans-serif}
+.note{font-size:12.5px;color:var(--mut);margin-top:10px}
+.full{grid-column:1/-1}
+</style>
+</head>
+<body>
+<header>
+<h1>منصة قرار إعادة طلب التمور</h1>
+<p>حالة افتراضية: متجر تمور في بريدة يقرر هل يطلب دفعة جديدة من المورد. القرار مبني على ست قواعد منطقية ويشرحها النظام عند الطلب.</p>
+</header>
+<main>
+<section class="card">
+<h2>أدخل بيانات المتجر</h2>
+<label>المخزون الحالي (كجم)<input id="stock" type="number" min="0" value="150"></label>
+<label>متوسط المبيعات اليومية (كجم) <small>في الأيام العادية</small><input id="daily" type="number" min="1" value="20"></label>
+<label>مدة توريد المورد (أيام)<input id="lead" type="number" min="1" value="5"></label>
+<label>الموسم<select id="season"><option value="normal">عادي</option><option value="peak">ذروة (قبل رمضان أو العيد)</option></select></label>
+<label>المساحة الفارغة في المخزن (كجم)<input id="space" type="number" min="0" value="800"></label>
+<label>عمر أقدم دفعة في المخزن (أيام متبقية للجودة)<input id="shelf" type="number" min="0" value="90"></label>
+<div class="btns">
+<button id="go">احسب القرار</button>
+<button class="alt" id="whyBtn">لماذا هذا القرار؟</button>
+</div>
+<h2 style="margin-top:18px">جرّب حالات جاهزة</h2>
+<div class="btns" id="presets"></div>
+<p class="note">ثوابت الحالة (افتراضات من تصميم المشروع): طلبية قياسية 500 كجم، مخزون أمان 25% من الطلب خلال مدة التوريد، الطلب في الذروة 1.5 ضعف الطلب العادي، وأقدم دفعة تُعد قريبة من نهاية الجودة إذا بقي لها 30 يومًا أو أقل.</p>
+</section>
+
+<section>
+<div class="card" id="result">
+<h2>القرار</h2>
+<div class="decision" id="dec"></div>
+<div id="calc" class="note"></div>
+</div>
+<div class="card" id="xai" style="margin-top:18px">
+<h2>شرح القرار (XAI)</h2>
+<p id="xaiHead"></p>
+<ul class="why" id="xaiList"></ul>
+<h2 style="margin-top:14px">ماذا كان سيتغير؟</h2>
+<ul class="why" id="xaiCf"></ul>
+</div>
+</section>
+
+<section class="card full">
+<h2>جدول القرارات (الصف المطبّق مظلل)</h2>
+<table id="dt"></table>
+</section>
+<section class="card full">
+<h2>شجرة القرار (المسار المطبّق بلون مختلف)</h2>
+<svg id="tree" viewBox="0 0 1160 480" width="100%"></svg>
+</section>
+</main>
+
+<script>
+// ثوابت الحالة
+var Q=500, SAFETY=0.25, PEAK=1.5, SHELF_LIMIT=30;
+var OUT={A:"لا تطلب الآن",B:"اطلب طلبية كاملة (500 كجم)",C:"اطلب بقدر المساحة المتاحة فقط",D:"اطلب طلبية كاملة بشكل عاجل",E:"أجّل الطلب وصرّف المخزون القديم بخصم"};
+var CNAME={c1:"المخزون أقل من نقطة إعادة الطلب أو يساويها",c2:"الموسم ذروة",c3:"المساحة الفارغة تكفي الطلبية القياسية",c4:"أقدم دفعة قريبة من نهاية الجودة"};
+// القواعد: [رقم، c1، c2، c3، c4، النتيجة] ، null = لا يؤثر
+var RULES=[
+ [1,false,null,null,null,"A"],
+ [2,true,true,true,null,"D"],
+ [3,true,true,false,null,"C"],
+ [4,true,false,null,true,"E"],
+ [5,true,false,true,false,"B"],
+ [6,true,false,false,false,"C"]
+];
+function decide(c){
+ for(var i=0;i<RULES.length;i++){var r=RULES[i],ok=true;
+  for(var k=0;k<4;k++){var v=r[k+1];if(v!==null&&v!==c[k]){ok=false;break}}
+  if(ok)return {rule:r[0],out:r[5]};}
+}
+function conds(v){
+ var dEff=v.daily*(v.season==="peak"?PEAK:1);
+ var ss=SAFETY*dEff*v.lead, rop=dEff*v.lead+ss;
+ return {dEff:dEff,ss:ss,rop:rop,c:[v.stock<=rop,v.season==="peak",v.space>=Q,v.shelf<=SHELF_LIMIT]};
+}
+function val(id){return Number(document.getElementById(id).value)}
+function read(){return {stock:val("stock"),daily:val("daily"),lead:val("lead"),season:document.getElementById("season").value,space:val("space"),shelf:val("shelf")}}
+function fmt(x){return (Math.round(x*10)/10).toString()}
+function yn(b){return b===null?"—":(b?"نعم":"لا")}
+
+// جدول القرارات
+function drawTable(hit){
+ var h="<tr><th>القاعدة</th><th>"+CNAME.c1+"</th><th>"+CNAME.c2+"</th><th>"+CNAME.c3+"</th><th>"+CNAME.c4+"</th><th>القرار</th></tr>";
+ RULES.forEach(function(r){h+="<tr"+(r[0]===hit?' class="hit"':"")+"><td>"+r[0]+"</td><td>"+yn(r[1])+"</td><td>"+yn(r[2])+"</td><td>"+yn(r[3])+"</td><td>"+yn(r[4])+"</td><td>"+OUT[r[5]]+"</td></tr>"});
+ document.getElementById("dt").innerHTML=h;
+}
+// شجرة القرار: عقد وحواف
+var N={
+ n1:{x:560,y:40,t:"المخزون عند نقطة إعادة الطلب أو دونها؟"},
+ A:{x:110,y:140,t:OUT.A,leaf:1},
+ n2:{x:800,y:140,t:"الموسم ذروة؟"},
+ n3:{x:980,y:240,t:"المساحة تكفي طلبية؟"},
+ D:{x:890,y:350,t:OUT.D,leaf:1},
+ C1:{x:1070,y:350,t:OUT.C,leaf:1},
+ n4:{x:520,y:240,t:"أقدم دفعة قريبة من نهاية الجودة؟"},
+ E:{x:330,y:350,t:OUT.E,leaf:1},
+ n5:{x:690,y:350,t:"المساحة تكفي طلبية؟"},
+ B:{x:600,y:440,t:OUT.B,leaf:1},
+ C2:{x:790,y:440,t:OUT.C,leaf:1}
+};
+var EDGES=[["n1","A","لا"],["n1","n2","نعم"],["n2","n3","نعم"],["n3","D","نعم"],["n3","C1","لا"],["n2","n4","لا"],["n4","E","نعم"],["n4","n5","لا"],["n5","B","نعم"],["n5","C2","لا"]];
+var PATH={1:["n1","A"],2:["n1","n2","n3","D"],3:["n1","n2","n3","C1"],4:["n1","n2","n4","E"],5:["n1","n2","n4","n5","B"],6:["n1","n2","n4","n5","C2"]};
+function drawTree(hit){
+ var p=hit?PATH[hit]:[],s="";
+ EDGES.forEach(function(e){var a=N[e[0]],b=N[e[1]],on=p.indexOf(e[0])>=0&&p.indexOf(e[1])>=0;
+  s+='<line x1="'+a.x+'" y1="'+(a.y+28)+'" x2="'+b.x+'" y2="'+(b.y-28)+'" stroke="'+(on?"#d6503b":"#aab0cc")+'" stroke-width="'+(on?3:1.5)+'"/>';
+  s+='<text x="'+((a.x+b.x)/2)+'" y="'+((a.y+b.y)/2+4)+'" font-size="15" text-anchor="middle" fill="'+(on?"#d6503b":"#5b6385")+'" font-weight="700">'+e[2]+'</text>';});
+ for(var k in N){var n=N[k],on=p.indexOf(k)>=0,w=n.leaf?170:210;
+  s+='<rect x="'+(n.x-w/2)+'" y="'+(n.y-28)+'" width="'+w+'" height="56" rx="'+(n.leaf?28:6)+'" fill="'+(on?(n.leaf?"#d6503b":"#ffe9e4"):(n.leaf?"#e6e8f4":"#fff"))+'" stroke="'+(on?"#d6503b":"#aab0cc")+'" stroke-width="'+(on?2.5:1.2)+'"/>';
+  var ls=lines(n.t,n.leaf?20:24),y0=n.y+(ls.length>1?-4:5);
+  s+='<text x="'+n.x+'" y="'+y0+'" font-size="15" text-anchor="middle" fill="'+(on&&n.leaf?"#fff":"#1c2340")+'">'+ls.map(function(l,i){return '<tspan x="'+n.x+'" dy="'+(i?18:0)+'">'+l+'</tspan>'}).join("")+'</text>';}
+ document.getElementById("tree").innerHTML=s;
+}
+function wrap(t,m){return t}
+function lines(t,m){if(t.length<=m)return [t];var w=t.split(" "),a="",b="";w.forEach(function(x){if((a+" "+x).trim().length<=m&&!b)a=(a+" "+x).trim();else b=(b+" "+x).trim()});return [a,b]}
+
+var last=null;
+function run(){
+ var v=read(),c=conds(v),d=decide(c.c);last={v:v,c:c,d:d};
+ var q=d.out==="C"?Math.min(v.space,Q):(d.out==="B"||d.out==="D"?Q:0);
+ document.getElementById("dec").innerHTML="<b>"+OUT[d.out]+"</b><span>القاعدة المطبّقة: "+d.rule+(q?" · الكمية: "+q+" كجم":"")+"</span>";
+ document.getElementById("calc").innerHTML="الطلب اليومي الفعلي = "+fmt(c.dEff)+" كجم · مخزون الأمان = "+fmt(c.ss)+" كجم · نقطة إعادة الطلب = "+fmt(c.dEff)+" × "+v.lead+" + "+fmt(c.ss)+" = <b>"+fmt(c.rop)+" كجم</b> · المخزون الحالي = "+v.stock+" كجم";
+ drawTable(d.rule);drawTree(d.rule);
+ if(document.getElementById("xai").style.display==="block")explain();
+}
+function explain(){
+ var L=last;if(!L)return;var v=L.v,c=L.c,r=RULES[L.d.rule-1],box=document.getElementById("xai");box.style.display="block";
+ document.getElementById("xaiHead").innerHTML="القرار «"+OUT[L.d.out]+"» جاء من القاعدة رقم "+L.d.rule+". هذه الشروط الأربعة وقيمها في حالتك:";
+ var det=[
+  "المخزون الحالي "+v.stock+" كجم "+(c.c[0]?"أقل من أو يساوي":"أكبر من")+" نقطة إعادة الطلب "+fmt(c.rop)+" كجم",
+  "الموسم "+(c.c[1]?"ذروة":"عادي"),
+  "المساحة الفارغة "+v.space+" كجم "+(c.c[2]?"تكفي":"لا تكفي")+" طلبية قياسية قدرها "+Q+" كجم",
+  "أقدم دفعة بقي لها "+v.shelf+" يومًا "+(c.c[3]?"وهذا قريب من نهاية الجودة (الحد "+SHELF_LIMIT+" يومًا)":"وهذا أبعد من الحد ("+SHELF_LIMIT+" يومًا)")
+ ];
+ var h="";
+ for(var k=0;k<4;k++){var needed=r[k+1]!==null;
+  h+="<li>"+det[k]+' <span class="tag '+(needed?(c.c[k]?"t-yes":"t-no"):"t-skip")+'">'+(needed?(c.c[k]?"تحقق":"لم يتحقق"):"لا يؤثر هنا")+"</span></li>";}
+ document.getElementById("xaiList").innerHTML=h;
+ var cf="";
+ for(var k=0;k<4;k++){if(r[k+1]===null)continue;
+  var f=c.c.slice();f[k]=!f[k];var o=decide(f);
+  if(o.out!==L.d.out)cf+="<li>لو كان شرط «"+CNAME["c"+(k+1)]+"» "+(f[k]?"متحققًا":"غير متحقق")+" لصار القرار «"+OUT[o.out]+"» (القاعدة "+o.rule+")</li>";}
+ if(c.c[0]){cf+="<li>المخزون يقل عن نقطة إعادة الطلب بمقدار "+fmt(c.rop-v.stock)+" كجم</li>"}else{cf+="<li>يلزم أن ينزل المخزون "+fmt(v.stock-c.rop)+" كجم ليبلغ نقطة إعادة الطلب فيتغير القرار</li>"}
+ document.getElementById("xaiCf").innerHTML=cf;
+}
+var PRESETS=[
+ ["مخزون كافٍ",{stock:400,daily:20,lead:5,season:"normal",space:800,shelf:90}],
+ ["نقص في الذروة",{stock:150,daily:20,lead:5,season:"peak",space:800,shelf:90}],
+ ["نقص والمخزن ممتلئ",{stock:100,daily:20,lead:5,season:"normal",space:200,shelf:90}],
+ ["دفعة قديمة",{stock:100,daily:20,lead:5,season:"normal",space:800,shelf:20}],
+ ["نقص عادي",{stock:100,daily:20,lead:5,season:"normal",space:800,shelf:90}]
+];
+PRESETS.forEach(function(p){var b=document.createElement("button");b.className="alt";b.textContent=p[0];b.onclick=function(){for(var k in p[1])document.getElementById(k).value=p[1][k];run()};document.getElementById("presets").appendChild(b)});
+document.getElementById("go").onclick=run;
+document.getElementById("whyBtn").onclick=function(){if(!last)run();explain()};
+["stock","daily","lead","season","space","shelf"].forEach(function(i){document.getElementById(i).addEventListener("input",run)});
+var hm=/p(\d)(x?)/.exec(location.hash);
+if(hm&&PRESETS[hm[1]-1]){var pv=PRESETS[hm[1]-1][1];for(var k in pv)document.getElementById(k).value=pv[k]}
+run();
+if(hm&&hm[2])explain();
+if(typeof module!=="undefined")module.exports={decide:decide,RULES:RULES};
+</script>
+</body>
+</html>
